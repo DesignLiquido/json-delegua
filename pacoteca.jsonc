@@ -10,5 +10,12 @@
 
   "dependencias": {},
 
-  "simbolos": []
+  "simbolos": [
+    { "tipo": "funcao", "nome": "textoParaJson", "tipoRetorno": "qualquer", "argumentos": [{ "nome": "texto", "tipo": "texto" }], "documentacao": "Converte texto JSON em valor de Delégua; lança erro se for inválido." },
+    { "tipo": "funcao", "nome": "objetoParaTextoJson", "tipoRetorno": "texto", "argumentos": [{ "nome": "objeto", "tipo": "qualquer" }], "documentacao": "Converte um valor em texto JSON compacto." },
+    { "tipo": "funcao", "nome": "importarArquivoJson", "tipoRetorno": "qualquer", "argumentos": [{ "nome": "caminhoArquivo", "tipo": "texto" }], "documentacao": "Lê e converte um arquivo JSON." },
+    { "tipo": "funcao", "nome": "exportarObjetoParaArquivoJson", "tipoRetorno": "vazio", "argumentos": [{ "nome": "conteudoJson", "tipo": "qualquer" }, { "nome": "caminhoArquivo", "tipo": "texto" }], "documentacao": "Grava um valor como JSON compacto." },
+    { "tipo": "funcao", "nome": "analisarTextoJson", "tipoRetorno": "dicionário", "argumentos": [{ "nome": "texto", "tipo": "texto" }], "documentacao": "Como textoParaJson, sem lançar erro: devolve { resultado, erro }." },
+    { "tipo": "funcao", "nome": "objetoParaTextoJsonFormatado", "tipoRetorno": "texto", "argumentos": [{ "nome": "objeto", "tipo": "qualquer" }, { "nome": "espacos", "tipo": "número" }], "documentacao": "JSON indentado com o número de espaços dado." }
+  ]
 }

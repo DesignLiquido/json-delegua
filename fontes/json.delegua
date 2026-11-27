@@ -4,5 +4,490 @@
 //
 //     importar tudo como json de "json"
 //
-// A interface segue a do pacote npm @designliquido/delegua-json, usado pelo delegua-node,
-// para que o mesmo programa funcione em todas as realizações.
+//     var dados = json.textoParaJson("{\"nome\": \"Ana\", \"idades\": [30, 31]}")
+//     escreva(dados["nome"])
+//     escreva(json.objetoParaTextoJson(dados))
+//
+// A interface segue a do pacote npm @designliquido/delegua-json, usado pelo delegua-node
+// (textoParaJson, objetoParaTextoJson, importarArquivoJson, exportarObjetoParaArquivoJson),
+// com duas funções a mais: analisarTextoJson (que não lança erro) e
+// objetoParaTextoJsonFormatado (com indentação, como JSON.stringify(objeto, nulo, espacos)).
+//
+// Valores JSON viram valores de Delégua: objeto → dicionário, vetor → vetor, texto → texto,
+// número → número, true/false → verdadeiro/falso, null → nulo.
+importar tudo como arquivos de "arquivos"
+importar tudo como rede de "rede"
+
+// ── Funções da interface do delegua-json ──
+
+// Converte um texto JSON em valor de Delégua. Lança um erro se o JSON for inválido.
+funcao textoParaJson(textoJson) {
+    var analisado = analisarTextoJson(textoJson)
+    se analisado["erro"] != "" {
+        falhar analisado["erro"]
+    }
+    retorna analisado["resultado"]
+}
+
+// Converte um valor de Delégua em texto JSON compacto (como JSON.stringify).
+funcao objetoParaTextoJson(objeto) {
+    retorna serializar(objeto, "", "")
+}
+
+// Lê e converte um arquivo JSON. Caminhos relativos partem do diretório atual.
+funcao importarArquivoJson(caminhoArquivo) {
+    se nao arquivos.eArquivo(caminhoArquivo) {
+        falhar "Arquivo JSON não encontrado: " + caminhoArquivo
+    }
+    retorna textoParaJson(arquivos.lerTexto(caminhoArquivo))
+}
+
+// Grava um valor de Delégua como JSON compacto em um arquivo.
+funcao exportarObjetoParaArquivoJson(conteudoJson, caminhoArquivo) {
+    se nao arquivos.escreverTexto(caminhoArquivo, objetoParaTextoJson(conteudoJson)) {
+        falhar "Não foi possível escrever o arquivo JSON: " + caminhoArquivo
+    }
+}
+
+// ── Funções adicionais ──
+
+// Como textoParaJson, mas sem lançar erro. Devolve { "resultado": valor, "erro": texto };
+// `erro` vazio indica sucesso.
+funcao analisarTextoJson(textoJson) {
+    var estado = { "texto": texto(textoJson), "posicao": 0, "erro": "", "resultado": nulo }
+    pularEspacos(estado)
+    analisarValor(estado)
+    se estado["erro"] == "" {
+        pularEspacos(estado)
+        se estado["posicao"] < estado["texto"].tamanho() {
+            falharAnalise(estado, "Conteúdo depois do fim do JSON")
+        }
+    }
+    se estado["erro"] != "" {
+        estado["resultado"] = nulo
+    }
+    retorna { "resultado": estado["resultado"], "erro": estado["erro"] }
+}
+
+// Texto JSON com indentação de `espacos` espaços por nível (como JSON.stringify(objeto, nulo, espacos)).
+funcao objetoParaTextoJsonFormatado(objeto, espacos) {
+    var indentacao = ""
+    var i = 0
+    enquanto i < espacos {
+        indentacao = indentacao + " "
+        i = i + 1
+    }
+    retorna serializar(objeto, indentacao, "")
+}
+
+// ── Escrita ──
+
+funcao ehVetor(valor) {
+    var tipoValor = tipo de valor
+    retorna tipoValor == "vetor" ou tipoValor == "tupla" ou texto(tipoValor).terminaCom("[]")
+}
+
+funcao ehDicionario(valor) {
+    var tipoValor = tipo de valor
+    retorna tipoValor == "dicionário" ou tipoValor == "dicionario"
+}
+
+// Caracteres de controle (0x00 a 0x1F) para escrever como \u00XX. Os bytes vêm da
+// decodificação de "%01".."%1F", pois Delégua não tem conversão de código para caractere.
+funcao caracteresDeControle() {
+    var digitos = "0123456789ABCDEF"
+    var resultado = {}
+    var codigo = 1
+    enquanto codigo < 32 {
+        var hexadecimal = digitos[inteiro(codigo / 16)] + digitos[codigo % 16]
+        var caractere = rede.decodificarComponenteUrl("%" + hexadecimal)
+        resultado[caractere] = "\\u00" + hexadecimal.minusculo()
+        codigo = codigo + 1
+    }
+    // Como em JSON.stringify: \b e \f têm escape próprio.
+    resultado[rede.decodificarComponenteUrl("%08")] = "\\b"
+    resultado[rede.decodificarComponenteUrl("%0C")] = "\\f"
+    retorna resultado
+}
+
+var controles = caracteresDeControle()
+
+funcao escaparTexto(valor) {
+    var resultado = "\""
+    para cada caractere em texto(valor) {
+        se caractere == "\"" {
+            resultado = resultado + "\\\""
+        } senao se caractere == "\\" {
+            resultado = resultado + "\\\\"
+        } senao se caractere == "\n" {
+            resultado = resultado + "\\n"
+        } senao se caractere == "\r" {
+            resultado = resultado + "\\r"
+        } senao se caractere == "\t" {
+            resultado = resultado + "\\t"
+        } senao se controles.contem(caractere) {
+            resultado = resultado + controles[caractere]
+        } senao {
+            resultado = resultado + caractere
+        }
+    }
+    retorna resultado + "\""
+}
+
+funcao serializarNumero(valor) {
+    // NaN e infinitos não existem em JSON: viram null, como em JSON.stringify.
+    se valor != valor ou valor - valor != 0 {
+        retorna "null"
+    }
+    retorna texto(valor)
+}
+
+// `indentacao` vazia: JSON compacto. Laços por índice: no delegua-node, um `para cada`
+// cujo corpo faz chamadas recursivas recomeça do início.
+funcao serializar(valor, indentacao, prefixo) {
+    se valor == nulo {
+        retorna "null"
+    }
+    var tipoValor = tipo de valor
+    se tipoValor == "lógico" ou tipoValor == "logico" {
+        se valor {
+            retorna "true"
+        }
+        retorna "false"
+    }
+    se tipoValor == "número" ou tipoValor == "numero" ou tipoValor == "inteiro" ou tipoValor == "real" {
+        retorna serializarNumero(valor)
+    }
+    se tipoValor == "texto" {
+        retorna escaparTexto(valor)
+    }
+    var prefixoInterno = prefixo + indentacao
+    var separador = ","
+    var quebra = ""
+    var doisPontos = ":"
+    se indentacao != "" {
+        separador = ",\n"
+        quebra = "\n"
+        doisPontos = ": "
+    }
+    se ehVetor(valor) {
+        se valor.tamanho() == 0 {
+            retorna "[]"
+        }
+        var partes = []
+        var i = 0
+        enquanto i < valor.tamanho() {
+            partes.adicionar(prefixoInterno + serializar(valor[i], indentacao, prefixoInterno))
+            i = i + 1
+        }
+        retorna "[" + quebra + partes.juntar(separador) + quebra + prefixo + "]"
+    }
+    se ehDicionario(valor) {
+        var chaves = valor.chaves()
+        se chaves.tamanho() == 0 {
+            retorna "{}"
+        }
+        var partesObjeto = []
+        var j = 0
+        enquanto j < chaves.tamanho() {
+            var chave = chaves[j]
+            partesObjeto.adicionar(prefixoInterno + escaparTexto(chave) + doisPontos + serializar(valor[chave], indentacao, prefixoInterno))
+            j = j + 1
+        }
+        retorna "{" + quebra + partesObjeto.juntar(separador) + quebra + prefixo + "}"
+    }
+    retorna escaparTexto(texto(valor))
+}
+
+// ── Leitura ──
+// O analisador percorre um estado { "texto", "posicao", "erro", "resultado" }; cada função
+// grava o valor lido em estado["resultado"] em vez de devolvê-lo (no delegua-node, devolver
+// um dicionário com a chave "valor" faz o interpretador desembrulhá-lo).
+
+funcao falharAnalise(estado, mensagem) {
+    se estado["erro"] == "" {
+        estado["erro"] = "JSON inválido na posição " + texto(estado["posicao"]) + ": " + mensagem + "."
+    }
+}
+
+funcao pularEspacos(estado) {
+    var codigo = estado["texto"]
+    var posicao = estado["posicao"]
+    enquanto posicao < codigo.tamanho() {
+        var caractere = codigo[posicao]
+        se caractere == " " ou caractere == "\n" ou caractere == "\r" ou caractere == "\t" {
+            posicao = posicao + 1
+        } senao {
+            sustar
+        }
+    }
+    estado["posicao"] = posicao
+}
+
+funcao valorHexadecimal(caractere) {
+    retorna "0123456789abcdef".encontrar(caractere.minusculo())
+}
+
+// Código Unicode → caractere, montando os bytes UTF-8 como "%XX" e decodificando-os.
+funcao caractereDoCodigo(codigo) {
+    var digitos = "0123456789ABCDEF"
+    var bytes = []
+    se codigo < 128 {
+        bytes = [codigo]
+    } senao se codigo < 2048 {
+        bytes = [192 + inteiro(codigo / 64), 128 + codigo % 64]
+    } senao se codigo < 65536 {
+        bytes = [224 + inteiro(codigo / 4096), 128 + inteiro(codigo / 64) % 64, 128 + codigo % 64]
+    } senao {
+        bytes = [240 + inteiro(codigo / 262144), 128 + inteiro(codigo / 4096) % 64, 128 + inteiro(codigo / 64) % 64, 128 + codigo % 64]
+    }
+    var codificado = ""
+    para cada byte em bytes {
+        codificado = codificado + "%" + digitos[inteiro(byte / 16)] + digitos[byte % 16]
+    }
+    retorna rede.decodificarComponenteUrl(codificado)
+}
+
+// Lê os 4 dígitos hexadecimais de \uXXXX a partir de `posicao`; -1 se forem inválidos.
+funcao lerCodigoUnicode(codigo, posicao) {
+    se posicao + 4 > codigo.tamanho() {
+        retorna -1
+    }
+    var valor = 0
+    var i = 0
+    enquanto i < 4 {
+        var digito = valorHexadecimal(codigo[posicao + i])
+        se digito < 0 {
+            retorna -1
+        }
+        valor = valor * 16 + digito
+        i = i + 1
+    }
+    retorna valor
+}
+
+funcao analisarTexto(estado) {
+    var codigo = estado["texto"]
+    var posicao = estado["posicao"] + 1
+    var resultado = ""
+    enquanto posicao < codigo.tamanho() {
+        var caractere = codigo[posicao]
+        se caractere == "\"" {
+            estado["posicao"] = posicao + 1
+            estado["resultado"] = resultado
+            retorna nulo
+        }
+        se caractere == "\\" {
+            se posicao + 1 >= codigo.tamanho() {
+                sustar
+            }
+            var escape = codigo[posicao + 1]
+            posicao = posicao + 2
+            se escape == "\"" {
+                resultado = resultado + "\""
+            } senao se escape == "\\" {
+                resultado = resultado + "\\"
+            } senao se escape == "/" {
+                resultado = resultado + "/"
+            } senao se escape == "b" {
+                resultado = resultado + "\b"
+            } senao se escape == "f" {
+                resultado = resultado + caractereDoCodigo(12)
+            } senao se escape == "n" {
+                resultado = resultado + "\n"
+            } senao se escape == "r" {
+                resultado = resultado + "\r"
+            } senao se escape == "t" {
+                resultado = resultado + "\t"
+            } senao se escape == "u" {
+                var codigoUnicode = lerCodigoUnicode(codigo, posicao)
+                se codigoUnicode < 0 {
+                    estado["posicao"] = posicao
+                    falharAnalise(estado, "escape \\u inválido")
+                    retorna nulo
+                }
+                posicao = posicao + 4
+                // Par substituto (caracteres fora do plano básico, como emojis).
+                se codigoUnicode >= 55296 e codigoUnicode <= 56319 e posicao + 6 <= codigo.tamanho() e codigo[posicao] == "\\" e codigo[posicao + 1] == "u" {
+                    var segundo = lerCodigoUnicode(codigo, posicao + 2)
+                    se segundo >= 56320 e segundo <= 57343 {
+                        codigoUnicode = 65536 + (codigoUnicode - 55296) * 1024 + (segundo - 56320)
+                        posicao = posicao + 6
+                    }
+                }
+                resultado = resultado + caractereDoCodigo(codigoUnicode)
+            } senao {
+                estado["posicao"] = posicao - 2
+                falharAnalise(estado, "escape inválido '\\" + escape + "'")
+                retorna nulo
+            }
+        } senao {
+            resultado = resultado + caractere
+            posicao = posicao + 1
+        }
+    }
+    estado["posicao"] = posicao
+    falharAnalise(estado, "texto não terminado")
+}
+
+funcao analisarNumero(estado) {
+    var codigo = estado["texto"]
+    var inicio = estado["posicao"]
+    var posicao = inicio
+    enquanto posicao < codigo.tamanho() e "+-0123456789.eE".inclui(codigo[posicao]) {
+        posicao = posicao + 1
+    }
+    var trecho = codigo.subtexto(inicio, posicao)
+    // Formato JSON: -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
+    var i = 0
+    se i < trecho.tamanho() e trecho[i] == "-" { i = i + 1 }
+    var inicioInteiro = i
+    enquanto i < trecho.tamanho() e "0123456789".inclui(trecho[i]) { i = i + 1 }
+    var valido = i > inicioInteiro e nao (trecho[inicioInteiro] == "0" e i - inicioInteiro > 1)
+    se valido e i < trecho.tamanho() e trecho[i] == "." {
+        i = i + 1
+        var inicioFracao = i
+        enquanto i < trecho.tamanho() e "0123456789".inclui(trecho[i]) { i = i + 1 }
+        valido = i > inicioFracao
+    }
+    se valido e i < trecho.tamanho() e (trecho[i] == "e" ou trecho[i] == "E") {
+        i = i + 1
+        se i < trecho.tamanho() e (trecho[i] == "+" ou trecho[i] == "-") { i = i + 1 }
+        var inicioExpoente = i
+        enquanto i < trecho.tamanho() e "0123456789".inclui(trecho[i]) { i = i + 1 }
+        valido = i > inicioExpoente
+    }
+    se nao valido ou i != trecho.tamanho() {
+        falharAnalise(estado, "número inválido '" + trecho + "'")
+        retorna nulo
+    }
+    estado["posicao"] = posicao
+    // `numero` não aceita expoente no delegua-node: a mantissa e o expoente são lidos à parte.
+    var posicaoExpoente = trecho.minusculo().encontrar("e")
+    se posicaoExpoente < 0 {
+        estado["resultado"] = numero(trecho)
+    } senao {
+        var mantissa = numero(trecho.subtexto(0, posicaoExpoente))
+        var textoExpoente = trecho.subtexto(posicaoExpoente + 1)
+        se textoExpoente[0] == "+" {
+            textoExpoente = textoExpoente.subtexto(1)
+        }
+        estado["resultado"] = mantissa * 10 ** numero(textoExpoente)
+    }
+}
+
+funcao consumirPalavra(estado, palavra, valor) {
+    var codigo = estado["texto"]
+    var posicao = estado["posicao"]
+    se codigo.subtexto(posicao, posicao + palavra.tamanho()) == palavra {
+        estado["posicao"] = posicao + palavra.tamanho()
+        estado["resultado"] = valor
+        retorna verdadeiro
+    }
+    retorna falso
+}
+
+funcao analisarObjeto(estado) {
+    var codigo = estado["texto"]
+    estado["posicao"] = estado["posicao"] + 1
+    var objeto = {}
+    pularEspacos(estado)
+    se estado["posicao"] < codigo.tamanho() e codigo[estado["posicao"]] == "}" {
+        estado["posicao"] = estado["posicao"] + 1
+        estado["resultado"] = objeto
+        retorna nulo
+    }
+    enquanto estado["erro"] == "" {
+        pularEspacos(estado)
+        se estado["posicao"] >= codigo.tamanho() ou codigo[estado["posicao"]] != "\"" {
+            falharAnalise(estado, "esperada chave de objeto (texto entre aspas)")
+            retorna nulo
+        }
+        analisarTexto(estado)
+        se estado["erro"] != "" { retorna nulo }
+        var chave = estado["resultado"]
+        pularEspacos(estado)
+        se estado["posicao"] >= codigo.tamanho() ou codigo[estado["posicao"]] != ":" {
+            falharAnalise(estado, "esperado ':' depois da chave")
+            retorna nulo
+        }
+        estado["posicao"] = estado["posicao"] + 1
+        pularEspacos(estado)
+        analisarValor(estado)
+        se estado["erro"] != "" { retorna nulo }
+        var valorLido = estado["resultado"]
+        objeto[chave] = valorLido
+        pularEspacos(estado)
+        se estado["posicao"] >= codigo.tamanho() {
+            falharAnalise(estado, "objeto não terminado")
+            retorna nulo
+        }
+        var separador = codigo[estado["posicao"]]
+        estado["posicao"] = estado["posicao"] + 1
+        se separador == "}" {
+            estado["resultado"] = objeto
+            retorna nulo
+        }
+        se separador != "," {
+            estado["posicao"] = estado["posicao"] - 1
+            falharAnalise(estado, "esperado ',' ou '}' no objeto")
+            retorna nulo
+        }
+    }
+}
+
+funcao analisarVetor(estado) {
+    var codigo = estado["texto"]
+    estado["posicao"] = estado["posicao"] + 1
+    var itens = []
+    pularEspacos(estado)
+    se estado["posicao"] < codigo.tamanho() e codigo[estado["posicao"]] == "]" {
+        estado["posicao"] = estado["posicao"] + 1
+        estado["resultado"] = itens
+        retorna nulo
+    }
+    enquanto estado["erro"] == "" {
+        pularEspacos(estado)
+        analisarValor(estado)
+        se estado["erro"] != "" { retorna nulo }
+        var itemLido = estado["resultado"]
+        itens.adicionar(itemLido)
+        pularEspacos(estado)
+        se estado["posicao"] >= codigo.tamanho() {
+            falharAnalise(estado, "vetor não terminado")
+            retorna nulo
+        }
+        var separador = codigo[estado["posicao"]]
+        estado["posicao"] = estado["posicao"] + 1
+        se separador == "]" {
+            estado["resultado"] = itens
+            retorna nulo
+        }
+        se separador != "," {
+            estado["posicao"] = estado["posicao"] - 1
+            falharAnalise(estado, "esperado ',' ou ']' no vetor")
+            retorna nulo
+        }
+    }
+}
+
+funcao analisarValor(estado) {
+    var codigo = estado["texto"]
+    var posicao = estado["posicao"]
+    se posicao >= codigo.tamanho() {
+        falharAnalise(estado, "fim inesperado")
+        retorna nulo
+    }
+    var caractere = codigo[posicao]
+    se caractere == "{" {
+        analisarObjeto(estado)
+    } senao se caractere == "[" {
+        analisarVetor(estado)
+    } senao se caractere == "\"" {
+        analisarTexto(estado)
+    } senao se caractere == "-" ou "0123456789".inclui(caractere) {
+        analisarNumero(estado)
+    } senao se nao consumirPalavra(estado, "true", verdadeiro) e nao consumirPalavra(estado, "false", falso) e nao consumirPalavra(estado, "null", nulo) {
+        falharAnalise(estado, "caractere inesperado '" + caractere + "'")
+    }
+}

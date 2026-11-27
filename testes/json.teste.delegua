@@ -1,0 +1,85 @@
+importar { grupo, teste, afirmar } de "testes"
+importar tudo como json de "../fontes/json.delegua"
+importar tudo como arquivos de "arquivos"
+
+grupo("textoParaJson", funcao() {
+    teste("objetos, vetores e valores simples", funcao() {
+        var dados = json.textoParaJson(" { \"nome\": \"Ana\", \"idades\": [30, 31.5, -2, 1e3], \"ativo\": true, \"conta\": null, \"vazio\": {}, \"lista\": [] } ")
+        afirmar.igual("Ana", dados["nome"])
+        afirmar.igual(4, dados["idades"].tamanho())
+        afirmar.igual(31.5, dados["idades"][1])
+        afirmar.igual(-2, dados["idades"][2])
+        afirmar.igual(1000, dados["idades"][3])
+        afirmar.verdadeiro(dados["ativo"])
+        afirmar.nulo(dados["conta"])
+        afirmar.igual(0, dados["vazio"].chaves().tamanho())
+        afirmar.igual(0, dados["lista"].tamanho())
+    })
+
+    teste("valores no nível superior", funcao() {
+        afirmar.igual(42, json.textoParaJson("42"))
+        afirmar.igual("oi", json.textoParaJson("\"oi\""))
+        afirmar.falso(json.textoParaJson("false"))
+        afirmar.nulo(json.textoParaJson("null"))
+    })
+
+    teste("escapes, inclusive \\u e pares substitutos", funcao() {
+        var texto = json.textoParaJson("\"a\\\"b\\\\c\\/d\\ne\\tf\\u00e7\\u00E3o\\ud83d\\ude00\"")
+        afirmar.igual("a\"b\\c/d\ne\tfção😀", texto)
+    })
+
+    teste("JSON inválido lança erro com a posição", funcao() {
+        var mensagem = ""
+        tente {
+            json.textoParaJson("{\"a\": [1, 2}")
+        } pegue (erro) {
+            mensagem = erro.mensagem
+        }
+        afirmar.igual("JSON inválido na posição 11: esperado ',' ou ']' no vetor.", mensagem)
+    })
+
+    teste("recusa formatos que não são JSON", funcao() {
+        para cada invalido em ["", "{a: 1}", "[1,]", "01", "1.", "'texto'", "tru", "{\"a\" 1}", "[1] [2]", "\"sem fim"] {
+            var analisado = json.analisarTextoJson(invalido)
+            afirmar.diferente("", analisado["erro"])
+            afirmar.nulo(analisado["resultado"])
+        }
+    })
+})
+
+grupo("objetoParaTextoJson", funcao() {
+    teste("compacto, como JSON.stringify", funcao() {
+        var dados = {"nome": "Ana", "idades": [30, 31.5], "ativo": verdadeiro, "conta": nulo, "vazio": {}, "lista": []}
+        afirmar.igual("{\"nome\":\"Ana\",\"idades\":[30,31.5],\"ativo\":true,\"conta\":null,\"vazio\":{},\"lista\":[]}", json.objetoParaTextoJson(dados))
+    })
+
+    teste("escapa aspas, barras e caracteres de controle", funcao() {
+        afirmar.igual("\"a\\\"b\\\\c\\nd\\te\\b\"", json.objetoParaTextoJson("a\"b\\c\nd\te\b"))
+        afirmar.igual("\"ção 😀\"", json.objetoParaTextoJson("ção 😀"))
+    })
+
+    teste("ida e volta", funcao() {
+        var original = "{\"a\":[1,{\"b\":\"c\\\"d\"}],\"e\":false,\"f\":null}"
+        afirmar.igual(original, json.objetoParaTextoJson(json.textoParaJson(original)))
+    })
+
+    teste("formatado com indentação", funcao() {
+        var dados = {"a": [1, 2], "b": {"c": verdadeiro}, "d": []}
+        afirmar.igual("{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": {\n    \"c\": true\n  },\n  \"d\": []\n}", json.objetoParaTextoJsonFormatado(dados, 2))
+    })
+})
+
+grupo("arquivos", funcao() {
+    teste("exporta e importa", funcao() {
+        var caminho = arquivos.juntarCaminhos(arquivos.diretorioAtual(), "json-teste-temporario.json")
+        json.exportarObjetoParaArquivoJson({"x": [1, "dois"]}, caminho)
+        afirmar.igual("{\"x\":[1,\"dois\"]}", arquivos.lerTexto(caminho))
+        var lido = json.importarArquivoJson(caminho)
+        afirmar.igual("dois", lido["x"][1])
+        arquivos.remover(caminho)
+    })
+
+    teste("arquivo inexistente lança erro", funcao() {
+        afirmar.erro(funcao() { json.importarArquivoJson("nao-existe.json") })
+    })
+})

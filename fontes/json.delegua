@@ -1,0 +1,8 @@
+// Pacote `json`: leitura e escrita de JSON, escrito em Delégua.
+//
+// Ponto de entrada do pacote (veja pacoteca.jsonc). Uso:
+//
+//     importar tudo como json de "json"
+//
+// A interface segue a do pacote npm @designliquido/delegua-json, usado pelo delegua-node,
+// para que o mesmo programa funcione em todas as realizações.

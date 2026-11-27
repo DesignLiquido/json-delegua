@@ -1,0 +1,14 @@
+{
+  // Nome usado na declaração 'importar': importar tudo como json de "json"
+  "nome": "json",
+  "descricao": "Leitura e escrita de JSON, escrito em Delégua.",
+  "versao": "0.1.0",
+
+  // Pacote puramente em Delégua: o mesmo código serve a todas as realizações.
+  "realizacoes": ["node", "llvm"],
+  "pontoDeEntrada": "fontes/json.delegua",
+
+  "dependencias": {},
+
+  "simbolos": []
+}
